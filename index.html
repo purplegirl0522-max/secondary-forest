@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>拯救二次森林 - 30秒挑戰</title>
+    <style>
+        :root {
+            --forest-green: #2d5a27;
+            --danger-red: #c62828;
+            --eco-bg: #e8f5e9;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: "Microsoft JhengHei", sans-serif;
+            background-color: var(--eco-bg);
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            max-width: 500px;
+            background: linear-gradient(to bottom, #b3e5fc 0%, #ffffff 100%);
+            border-left: 2px solid #ddd;
+            border-right: 2px solid #ddd;
+            overflow: hidden;
+        }
+
+        /* 狀態列 */
+        #hud {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            display: flex;
+            justify-content: space-around;
+            z-index: 10;
+            font-weight: bold;
+            color: var(--forest-green);
+            font-size: 1.2rem;
+            text-shadow: 1px 1px 0px white;
+        }
+
+        /* 森林區域 */
+        #forest-area {
+            position: absolute;
+            bottom: 100px;
+            width: 90%;
+            left: 5%;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 5px;
+            min-height: 100px;
+        }
+
+        .tree-icon {
+            font-size: 2rem;
+            animation: grow 0.3s ease-out;
+        }
+
+        /* 回收桶 */
+        #bucket {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 4rem;
+            cursor: pointer;
+            user-select: none;
+            z-index: 20;
+            transition: left 0.05s linear;
+        }
+
+        /* 掉落物 */
+        .item {
+            position: absolute;
+            font-size: 2.8rem;
+            user-select: none;
+        }
+
+        /* 結算畫面 */
+        #end-screen {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 85%;
+            background: white;
+            padding: 30px 20px;
+            border-radius: 25px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.3);
+            text-align: center;
+            z-index: 100;
+            border: 4px solid var(--forest-green);
+        }
+
+        h2 { color: var(--forest-green); margin-bottom: 15px; }
+        p { line-height: 1.7; font-size: 1.1rem; color: #333; }
+        .highlight { color: #2e7d32; font-weight: bold; font-size: 1.3rem; }
+
+        button {
+            background-color: var(--forest-green);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 50px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            margin-top: 20px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="hud">
+        <div>剩餘時間: <span id="timer">30</span>s</div>
+        <div>守護樹木: <span id="score">0</span> 棵</div>
+    </div>
+
+    <div id="forest-area"></div>
+
+    <div id="bucket">🗑️</div>
+
+    <div id="end-screen">
+        <h2>🌲 守護行動完成</h2>
+        <p id="result-message"></p>
+        <button onclick="location.reload()">再玩一次</button>
+        <br>
+        <button style="background:#5d4037" onclick="alert('點擊後可跳轉至你的問卷')">填寫問卷支持環保</button>
+    </div>
+</div>
+
+<script>
+    const container = document.getElementById('game-container');
+    const bucket = document.getElementById('bucket');
+    const scoreEl = document.getElementById('score');
+    const timerEl = document.getElementById('timer');
+    const forestArea = document.getElementById('forest-area');
+    const endScreen = document.getElementById('end-screen');
+    const resultMessage = document.getElementById('result-message');
+
+    let score = 0;
+    let timeLeft = 30;
+    let gameActive = true;
+
+    const items = [
+        { icon: '📰', type: 'paper' }, 
+        { icon: '📄', type: 'paper' }, 
+        { icon: '📦', type: 'paper' }, 
+        { icon: '🛍️', type: 'trash' }, 
+        { icon: '🧴', type: 'trash' }
+    ];
+
+    // 移動邏輯
+    const moveBucket = (xPos) => {
+        if (!gameActive) return;
+        let rect = container.getBoundingClientRect();
+        let relativeX = xPos - rect.left;
+        if (relativeX > 40 && relativeX < container.offsetWidth - 40) {
+            bucket.style.left = relativeX + 'px';
+        }
+    };
+
+    container.addEventListener('mousemove', (e) => moveBucket(e.clientX));
+    container.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        moveBucket(e.touches[0].clientX);
+    }, {passive: false});
+
+    // 掉落邏輯
+    function createItem() {
+        if (!gameActive) return;
+        const itemData = items[Math.floor(Math.random() * items.length)];
+        const item = document.createElement('div');
+        item.className = 'item';
+        item.innerText = itemData.icon;
+        item.style.left = Math.random() * (container.offsetWidth - 50) + 'px';
+        item.style.top = '-60px';
+        container.appendChild(item);
+
+        let fallInterval = setInterval(() => {
+            let top = parseInt(item.style.top);
+            item.style.top = (top + 6) + 'px';
+
+            let bRect = bucket.getBoundingClientRect();
+            let iRect = item.getBoundingClientRect();
+
+            if (iRect.bottom >= bRect.top && iRect.left < bRect.right && iRect.right > bRect.left) {
+                updateGame(itemData.type);
+                clearInterval(fallInterval);
+                item.remove();
+            }
+
+            if (top > container.offsetHeight) {
+                clearInterval(fallInterval);
+                item.remove();
+            }
+        }, 20);
+    }
+
+    function updateGame(type) {
+        if (type === 'paper') {
+            score++;
+            const tree = document.createElement('span');
+            tree.className = 'tree-icon';
+            tree.innerText = '🌳';
+            forestArea.appendChild(tree);
+        } else {
+            if (score > 0) {
+                score--;
+                if (forestArea.lastChild) forestArea.removeChild(forestArea.lastChild);
+            }
+        }
+        scoreEl.innerText = score;
+    }
+
+    // 計時器
+    let gameTimer = setInterval(() => {
+        timeLeft--;
+        timerEl.innerText = timeLeft;
+        if (timeLeft <= 0) endGame();
+    }, 1000);
+
+    let spawnTimer = setInterval(createItem, 700);
+
+    function endGame() {
+        gameActive = false;
+        clearInterval(gameTimer);
+        clearInterval(spawnTimer);
+        
+        endScreen.style.display = 'block';
+        resultMessage.innerHTML = `謝謝你與我們一起守護二次森林！<br>你在挑戰中成功救回了 <span class="highlight">${score}</span> 棵大樹。<br><br><b>你知道嗎？每一噸廢紙的重生，<br>都能減少砍伐 20 棵樹，讓綠意持續循環。</b>`;
+    }
+</script>
+
+</body>
+</html>
